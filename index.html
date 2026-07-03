@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Skyline Stacker</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#241645">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Stacker">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --sky-top: #241645;
+    --sky-mid: #5b2a6b;
+    --sky-horizon: #ff7a5c;
+    --sun: #ffd166;
+    --panel: rgba(20, 10, 35, 0.55);
+    --text-light: #fff4ea;
+    --text-dim: #d9c6e8;
+    --accent: #ffd166;
+    --danger: #ef476f;
+    --block-1: #ffd166;
+    --block-2: #06d6a0;
+    --block-3: #ef476f;
+    --block-4: #118ab2;
+    --block-5: #ffb4a2;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0; height: 100%; overflow: hidden;
+    font-family: 'Inter', sans-serif;
+    background: #120a1f;
+    touch-action: manipulation;
+  }
+  #stage {
+    position: relative;
+    width: 100%; height: 100%;
+    max-width: 480px; margin: 0 auto;
+    background: linear-gradient(to bottom, var(--sky-top) 0%, var(--sky-mid) 45%, var(--sky-horizon) 78%, #3a1830 100%);
+    overflow: hidden;
+  }
+  canvas { display: block; width: 100%; height: 100%; }
+
+  #hud {
+    position: absolute; top: 0; left: 0; right: 0;
+    display: flex; justify-content: space-between; align-items: flex-start;
+    padding: 18px 20px 0;
+    pointer-events: none;
+    font-family: 'Baloo 2', sans-serif;
+  }
+  #score {
+    font-size: 42px; font-weight: 800; color: var(--text-light);
+    text-shadow: 0 3px 0 rgba(0,0,0,0.25);
+    letter-spacing: 1px;
+  }
+  #best {
+    font-size: 13px; color: var(--text-dim); font-family: 'Inter', sans-serif;
+    font-weight: 600; margin-top: 6px;
+  }
+  #combo {
+    font-size: 14px; font-weight: 700; color: var(--accent);
+    opacity: 0; transform: translateY(0px);
+    transition: opacity 0.15s;
+    text-align: right;
+  }
+
+  .overlay {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; padding: 32px;
+    background: linear-gradient(to bottom, rgba(18,10,31,0.15), rgba(18,10,31,0.75) 60%);
+    backdrop-filter: blur(2px);
+  }
+  .overlay h1 {
+    font-family: 'Baloo 2', sans-serif;
+    font-size: 44px; font-weight: 800; color: var(--text-light);
+    margin: 0 0 6px; text-shadow: 0 4px 0 rgba(0,0,0,0.3);
+  }
+  .overlay p {
+    color: var(--text-dim); font-size: 15px; margin: 0 0 28px; max-width: 260px; line-height: 1.5;
+  }
+  .overlay .big-score {
+    font-family: 'Baloo 2', sans-serif; font-weight: 800; color: var(--accent);
+    font-size: 64px; line-height: 1; margin-bottom: 4px;
+    text-shadow: 0 4px 0 rgba(0,0,0,0.3);
+  }
+  .overlay .sub-score {
+    color: var(--text-dim); font-size: 13px; font-weight: 600; margin-bottom: 26px;
+    text-transform: uppercase; letter-spacing: 1.5px;
+  }
+  button.play-btn {
+    font-family: 'Baloo 2', sans-serif;
+    background: var(--accent);
+    color: #2b1b1b;
+    border: none; border-radius: 100px;
+    padding: 16px 44px;
+    font-size: 20px; font-weight: 700;
+    box-shadow: 0 6px 0 #c99a2e, 0 10px 20px rgba(0,0,0,0.35);
+    cursor: pointer;
+    transition: transform 0.08s;
+  }
+  button.play-btn:active { transform: translateY(4px); box-shadow: 0 2px 0 #c99a2e; }
+
+  #tapHint {
+    position: absolute; bottom: 26px; left: 0; right: 0;
+    text-align: center; color: var(--text-dim); font-size: 13px;
+    font-weight: 600; letter-spacing: 0.5px;
+    opacity: 0.8; pointer-events: none;
+  }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="game"></canvas>
+  <div id="hud">
+    <div>
+      <div id="score">0</div>
+      <div id="best">Best 0</div>
+    </div>
+    <div id="combo">PERFECT +2</div>
+  </div>
+  <div id="tapHint" class="hidden">Tap to drop</div>
+
+  <div class="overlay" id="startScreen">
+    <h1>Skyline Stacker</h1>
+    <p>Tap to drop each block onto the one below. Line them up perfectly to keep the tower wide — miss too far and it's over.</p>
+    <button class="play-btn" id="startBtn">Play</button>
+  </div>
+
+  <div class="overlay hidden" id="endScreen">
+    <div class="big-score" id="finalScore">0</div>
+    <div class="sub-score" id="finalSub">BLOCKS STACKED</div>
+    <button class="play-btn" id="retryBtn">Stack Again</button>
+  </div>
+</div>
+
+<script>
+(function(){
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d');
+  const stage = document.getElementById('stage');
+  const scoreEl = document.getElementById('score');
+  const bestEl = document.getElementById('best');
+  const comboEl = document.getElementById('combo');
+  const startScreen = document.getElementById('startScreen');
+  const endScreen = document.getElementById('endScreen');
+  const finalScoreEl = document.getElementById('finalScore');
+  const tapHint = document.getElementById('tapHint');
+
+  const BLOCK_COLORS = ['#ffd166', '#06d6a0', '#ef476f', '#118ab2', '#ffb4a2', '#c77dff'];
+
+  let W, H, DPR;
+  function resize() {
+    const rect = stage.getBoundingClientRect();
+    DPR = window.devicePixelRatio || 1;
+    W = rect.width; H = rect.height;
+    canvas.width = W * DPR; canvas.height = H * DPR;
+    ctx.setTransform(DPR,0,0,DPR,0,0);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  let best = 0;
+  try { best = parseInt(localStorage.getItem('skylineStackerBest') || '0'); } catch(e) { best = 0; }
+  bestEl.textContent = 'Best ' + best;
+
+  let state = 'idle'; // idle, playing, over
+  let blocks = [];
+  let current = null;
+  let score = 0;
+  let cameraY = 0;
+  let targetCameraY = 0;
+  let particles = [];
+  let shake = 0;
+  const BLOCK_H = 34;
+  let baseWidth = 200;
+
+  function colorFor(i) { return BLOCK_COLORS[i % BLOCK_COLORS.length]; }
+
+  function reset() {
+    score = 0;
+    cameraY = 0; targetCameraY = 0;
+    blocks = [];
+    particles = [];
+    baseWidth = Math.min(220, W * 0.62);
+    blocks.push({
+      x: W/2 - baseWidth/2, w: baseWidth, y: H - 140, color: colorFor(0)
+    });
+    spawnNext();
+    scoreEl.textContent = '0';
+  }
+
+  function spawnNext() {
+    const last = blocks[blocks.length - 1];
+    const w = last.w;
+    const speed = Math.min(5.5, 2.2 + blocks.length * 0.09);
+    const dir = Math.random() < 0.5 ? -1 : 1;
+    const margin = 10;
+    const range = W - w - margin*2;
+    current = {
+      x: dir === 1 ? margin : margin + range,
+      w: w,
+      y: last.y - BLOCK_H,
+      dir: dir,
+      speed: speed,
+      color: colorFor(blocks.length)
+    };
+  }
+
+  function drop() {
+    if (state !== 'playing' || !current) return;
+    const last = blocks[blocks.length - 1];
+    const cLeft = current.x, cRight = current.x + current.w;
+    const lLeft = last.x, lRight = last.x + last.w;
+
+    const overlapLeft = Math.max(cLeft, lLeft);
+    const overlapRight = Math.min(cRight, lRight);
+    const overlapW = overlapRight - overlapLeft;
+
+    if (overlapW <= 4) {
+      // total miss
+      endGame();
+      return;
+    }
+
+    const perfect = Math.abs(cLeft - lLeft) < 4;
+
+    const placed = { x: overlapLeft, w: overlapW, y: current.y, color: current.color };
+    blocks.push(placed);
+
+    // falling debris chunk (visual only)
+    if (!perfect) {
+      const chunkIsLeft = cLeft < lLeft;
+      const chunkW = current.w - overlapW;
+      const chunkX = chunkIsLeft ? cLeft : overlapRight;
+      spawnDebris(chunkX, current.y, chunkW, current.color);
+    } else {
+      score += 1;
+      spawnBurst(overlapLeft + overlapW/2, current.y, placed.color);
+      showCombo('PERFECT +1');
+    }
+
+    score = blocks.length - 1;
+    scoreEl.textContent = score;
+    if (score > best) {
+      best = score;
+      bestEl.textContent = 'Best ' + best;
+      try { localStorage.setItem('skylineStackerBest', String(best)); } catch(e){}
+    }
+
+    targetCameraY = Math.max(0, (H - 140) - placed.y - 220);
+    shake = perfect ? 4 : 8;
+
+    spawnNext();
+  }
+
+  function spawnBurst(x, y, color) {
+    for (let i=0;i<14;i++){
+      const ang = Math.random()*Math.PI*2;
+      const spd = 1.5 + Math.random()*3;
+      particles.push({
+        x, y, vx: Math.cos(ang)*spd, vy: Math.sin(ang)*spd - 1,
+        life: 1, color, size: 2 + Math.random()*3, grav: 0.12
+      });
+    }
+  }
+
+  function spawnDebris(x, y, w, color) {
+    particles.push({
+      x: x + w/2, y: y + BLOCK_H/2, vx: (Math.random()-0.5)*1.5, vy: -2,
+      life: 1, color, size: w, blockH: BLOCK_H, isChunk: true, rot: 0,
+      vrot: (Math.random()-0.5)*0.2, grav: 0.35
+    });
+  }
+
+  function showCombo(text) {
+    comboEl.textContent = text;
+    comboEl.style.opacity = '1';
+    clearTimeout(showCombo._t);
+    showCombo._t = setTimeout(()=> comboEl.style.opacity = '0', 500);
+  }
+
+  function endGame() {
+    state = 'over';
+    spawnDebris(current.x, current.y, current.w, current.color);
+    finalScoreEl.textContent = score;
+    setTimeout(()=> {
+      endScreen.classList.remove('hidden');
+      tapHint.classList.add('hidden');
+    }, 400);
+  }
+
+  function startGame() {
+    reset();
+    state = 'playing';
+    startScreen.classList.add('hidden');
+    endScreen.classList.add('hidden');
+    tapHint.classList.remove('hidden');
+  }
+
+  document.getElementById('startBtn').addEventListener('click', startGame);
+  document.getElementById('retryBtn').addEventListener('click', startGame);
+  stage.addEventListener('pointerdown', (e) => {
+    if (state === 'playing') { drop(); }
+  });
+
+  function drawSkylineSilhouette() {
+    const horizonY = H - 60 + cameraY * 0.15;
+    ctx.fillStyle = 'rgba(30, 14, 40, 0.55)';
+    const buildingCount = 7;
+    const bw = W / buildingCount;
+    for (let i=0;i<buildingCount;i++){
+      const seed = (i * 137) % 100 / 100;
+      const bh = 40 + seed * 90;
+      ctx.fillRect(i*bw, horizonY - bh, bw - 4, bh + 200);
+    }
+  }
+
+  function loop() {
+    cameraY += (targetCameraY - cameraY) * 0.14;
+    shake *= 0.85;
+
+    ctx.clearRect(0,0,W,H);
+
+    ctx.save();
+    const sx = (Math.random()-0.5) * shake;
+    const sy = (Math.random()-0.5) * shake;
+    ctx.translate(sx, sy + cameraY);
+
+    drawSkylineSilhouette();
+
+    // blocks
+    for (const b of blocks) {
+      drawBlock(b.x, b.y, b.w, b.color);
+    }
+
+    // current moving block
+    if (state === 'playing' && current) {
+      current.x += current.dir * current.speed;
+      const minX = 10, maxX = W - current.w - 10;
+      if (current.x < minX) { current.x = minX; current.dir = 1; }
+      if (current.x > maxX) { current.x = maxX; current.dir = -1; }
+      drawBlock(current.x, current.y, current.w, current.color, true);
+    }
+
+    // particles
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.vy += p.grav;
+      p.x += p.vx; p.y += p.vy;
+      p.life -= 0.018;
+      if (p.isChunk) p.rot += p.vrot;
+      if (p.life <= 0) { particles.splice(i,1); continue; }
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, p.life);
+      if (p.isChunk) {
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.rot);
+        ctx.fillStyle = p.color;
+        ctx.fillRect(-p.size/2, -p.blockH/2, p.size, p.blockH);
+      } else {
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size, 0, Math.PI*2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    ctx.restore();
+    requestAnimationFrame(loop);
+  }
+
+  function drawBlock(x, y, w, color, glow) {
+    ctx.save();
+    if (glow) {
+      ctx.shadowColor = color;
+      ctx.shadowBlur = 18;
+    }
+    ctx.fillStyle = color;
+    roundRect(ctx, x, y, w, BLOCK_H, 6);
+    ctx.fill();
+    ctx.restore();
+
+    ctx.save();
+    ctx.globalAlpha = 0.25;
+    ctx.fillStyle = '#ffffff';
+    roundRect(ctx, x, y, w, BLOCK_H*0.35, 6);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function roundRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x+r, y);
+    ctx.arcTo(x+w, y, x+w, y+h, r);
+    ctx.arcTo(x+w, y+h, x, y+h, r);
+    ctx.arcTo(x, y+h, x, y, r);
+    ctx.arcTo(x, y, x+w, y, r);
+    ctx.closePath();
+  }
+
+  reset();
+  loop();
+})();
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  });
+}
+</script>
+</body>
+</html>
